@@ -24,10 +24,12 @@ self.addEventListener('push', (event) => {
         { action: 'open', title: 'Open timesheet' },
         { action: 'confirm', title: 'I submitted it' },
       ]
-    : [];
+    : data.kind === 'confirmed'
+      ? [{ action: 'highfive', title: 'Send a high five' }]
+      : [];
 
   event.waitUntil(
-    self.registration.showNotification(data.title, {
+    Promise.all([setBadge(data.badge), self.registration.showNotification(data.title, {
       body: data.body,
       tag: data.tag || 'timesheet',
       renotify: Boolean(data.renotify),
@@ -37,9 +39,22 @@ self.addEventListener('push', (event) => {
       vibrate: data.requireInteraction ? [300, 120, 300, 120, 300] : [200],
       data: { url: data.url || '/', stage: data.stage, weekKey: data.weekKey },
       actions,
-    })
+    })])
   );
 });
+
+// The app-icon badge: hours left until the deadline, or a plain dot once it
+// has passed. Supported for home-screen web apps on iPhone and Android; a
+// no-op anywhere else.
+function setBadge(badge) {
+  const nav = self.navigator;
+  if (badge === undefined || badge === null || !nav?.setAppBadge) return Promise.resolve();
+  return (badge === 'dot' ? nav.setAppBadge() : nav.setAppBadge(badge)).catch(() => {});
+}
+
+function clearBadge() {
+  return self.navigator?.clearAppBadge?.().catch(() => {}) ?? Promise.resolve();
+}
 
 // Open the notification's target.
 //
@@ -87,6 +102,7 @@ self.addEventListener('notificationclick', (event) => {
       })
         .then((res) => {
           if (!res.ok) throw new Error('confirm failed');
+          clearBadge();
           return self.registration.showNotification('Confirmed ✅', {
             body: 'Logged. Reminders stop until next Friday.',
             tag: 'timesheet-confirmed',
@@ -104,6 +120,28 @@ self.addEventListener('notificationclick', (event) => {
             data: { url: '/' },
           })
         )
+    );
+    return;
+  }
+
+  // The partner's well done, straight from the "submitted" notification.
+  if (event.action === 'highfive') {
+    event.waitUntil(
+      fetch('/api/highfive', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      })
+        .then((res) =>
+          self.registration.showNotification(res.ok ? 'High five sent' : 'High five not sent', {
+            body: res.ok ? 'She will see it on her Done screen.' : 'Open the app to try again.',
+            tag: 'highfive-result',
+            icon: '/icons/icon-192.png',
+            data: { url: '/partner' },
+          })
+        )
+        .catch(() => {})
     );
     return;
   }

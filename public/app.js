@@ -137,6 +137,112 @@ async function markHoliday(w) {
   }
 }
 
+// The red badge on the home-screen icon: hours left on the due day, a dot
+// once overdue, nothing otherwise. Reminders set it too (sw.js), so it is
+// right even when the app has not been opened.
+function setIconBadge(week, resolved) {
+  if (!navigator.setAppBadge) return;
+  const clear = () => navigator.clearAppBadge?.().catch(() => {});
+  if (resolved) return clear();
+  if (week.hoursLeft <= 0) return navigator.setAppBadge().catch(() => {});
+  if (week.minutesIntoDueDay < 0) return clear();
+  navigator.setAppBadge(Math.max(1, Math.ceil(week.hoursLeft))).catch(() => {});
+}
+
+// ----------------------------------------------------------------- plan
+//
+// "I'll do it at…": a promise, not a snooze. The latest choice is 7 PM so
+// the 8 PM siege is never delayed, and the partner is told.
+
+const PLAN_TIMES = [15 * 60, 17 * 60, 19 * 60];
+
+function renderPlan(week, closed) {
+  const row = $('planRow');
+  const minutes = week.minutesIntoDueDay;
+  const open = PLAN_TIMES.filter((t) => t > minutes);
+  const active = week.planAt != null && !week.planFired && minutes < week.planAt;
+  // Offered from the start of the due day until the last time has passed.
+  const show = !closed && (active || (minutes >= 0 && open.length > 0));
+  row.classList.toggle('hide', !show);
+  if (!show) return;
+  if (active) {
+    $('planTitle').textContent = `You said ${ui.clock(week.planAt)}`;
+    $('planHint').textContent = `Quiet until then. One reminder at ${ui.clock(week.planAt)}, then the usual.`;
+    $('planBtn').textContent = 'Change';
+  } else {
+    $('planTitle').textContent = 'Not now?';
+    $('planHint').textContent = 'Pick a time and the reminders wait for it.';
+    $('planBtn').textContent = 'I’ll do it at…';
+  }
+}
+
+async function savePlan(at, close) {
+  try {
+    state = await api('/api/plan', { method: 'POST', body: JSON.stringify({ at }) });
+    close();
+    render();
+    ui.toast(
+      at === null
+        ? 'Plan cleared. The usual reminders are back.'
+        : `${ui.clock(at)} it is. ${state.names.partner} has been told.`,
+      { kind: 'ok' }
+    );
+  } catch (e) {
+    ui.toast(
+      e.code === 'time_passed' ? 'That time has already passed.' : `Could not save (${e.code || e.status || 'no connection'}).`,
+      { kind: 'bad' }
+    );
+  }
+}
+
+$('planBtn').onclick = () => {
+  const week = state.week;
+  let close = () => {};
+  const picked = week.planFired ? null : week.planAt;
+  const times = PLAN_TIMES.map((t) => {
+    const btn = ui.el('button', {
+      type: 'button',
+      class: 'plan-time',
+      'aria-pressed': String(t === picked),
+      disabled: t <= week.minutesIntoDueDay,
+    }, ui.clock(t));
+    btn.addEventListener('click', () => savePlan(t, close));
+    return btn;
+  });
+  const clearBtn = picked != null
+    ? ui.el('button', { type: 'button', class: 'btn btn-quiet' }, 'No plan, remind me as usual')
+    : null;
+  if (clearBtn) clearBtn.addEventListener('click', () => savePlan(null, close));
+  close = ui.sheet(
+    [
+      ui.el('div', { class: 'sheet-head' }, [
+        ui.el('h2', { class: 'sheet-title', id: 'planSheetTitle' }, 'I’ll do it at…'),
+        ui.closeButton(() => close()),
+      ]),
+      ui.el('div', { class: 'plan-times' }, times),
+      ui.el('p', { class: 'sheet-note' },
+        `A promise, not a snooze: reminders go quiet until then, the siege still starts at 8 PM, and ${state.names.partner} sees the time you pick.`),
+      clearBtn,
+    ],
+    { labelledBy: 'planSheetTitle' }
+  );
+};
+
+// The partner's high five, on the Done screen.
+function renderHighFive(week, confirmed) {
+  const hf = confirmed && week.highFive;
+  $('highFive').classList.toggle('hide', !hf);
+  if (!hf) return;
+  $('highFiveTitle').textContent = `${state.names.partner} sent a high five`;
+  $('highFiveMsg').textContent = `“${hf.message}”`;
+}
+
+$('yearBtn').onclick = () =>
+  ui.yearSheet({
+    load: (year) => api(`/api/history?year=${year}`),
+    onOpen: (w) => ui.weekSheet(w, { onMarkHoliday: markHoliday }),
+  });
+
 // What happens next, in one line: the next rung of the ladder while there is
 // one, the siege after that. Times come from the server's ladder, never from
 // text restated here.
@@ -153,6 +259,9 @@ function nextReminderText(week, holiday, ladder) {
   }
   if (week.minutesIntoDueDay >= week.siegeBeginsAt) {
     return 'Reminders every few minutes until you confirm';
+  }
+  if (week.planAt != null && !week.planFired && week.minutesIntoDueDay < week.planAt) {
+    return `Quiet until ${ui.clock(week.planAt)}, as you planned · due by midnight`;
   }
   const next = rungs.find((r) => r.at > week.minutesIntoDueDay);
   return next ? `Next reminder at ${next.clock} · due by midnight` : 'Due by midnight tonight';
@@ -217,6 +326,9 @@ function render() {
   }
 
   drawRing(remainingFraction(week));
+  renderPlan(week, confirmed || skipped || overdue);
+  renderHighFive(week, confirmed);
+  setIconBadge(week, confirmed || skipped);
 
   const link = $('openSheet');
   link.classList.toggle('hide', !timesheetUrl);

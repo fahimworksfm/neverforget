@@ -116,6 +116,19 @@ own two). It draws at a third of screen resolution, at most 30 frames a second,
 stops while the app is in the background, and holds still with reduced
 motion. Without WebGL the plain CSS glow shows instead.
 
+- **Hours left on the app icon.** On the due day the home-screen icon carries
+  a red badge with the hours until midnight (a dot once overdue), set by each
+  reminder and by the app, and cleared on confirming.
+- **"I'll do it at…"** On the due day she can promise 3, 5 or 7 PM
+  (`POST /api/plan`). The ladder stays quiet until then; at that time one
+  reminder fires and stands in for every rung it silenced. The latest choice
+  is 7 PM, so the 8 PM siege is never delayed, and the partner is told.
+- **High five.** Once she confirms, the partner can send one well-done per
+  week (`POST /api/highfive`), from the app or straight from the "submitted"
+  notification. It shows on her Done screen.
+- **The whole year.** "See the whole year" opens every Friday of the year,
+  one row per month (`GET /api/history?year=`); tap any for its details.
+
 Preview any colour with `?mood=0` … `?mood=5`, or `?mood=done`.
 
 Confirming plays a short release (`public/release.js`), and only once the

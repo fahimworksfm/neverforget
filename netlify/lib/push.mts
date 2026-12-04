@@ -12,6 +12,11 @@ export interface Payload {
   weekKey?: string;
   url?: string;
   ttl?: number;
+  // App-icon badge to set when it arrives: hours left, or 'dot' when overdue.
+  badge?: number | 'dot';
+  // What the notification is about, so the service worker can offer the right
+  // buttons (e.g. "Send a high five" on the partner's "submitted" notice).
+  kind?: string;
 }
 
 export function pushConfigured(): boolean {

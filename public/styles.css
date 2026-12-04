@@ -1036,6 +1036,104 @@ textarea {
 .preview-title { font-weight: 700; }
 .nudge-when { text-align: center; }
 
+/* ------------------------------------------------- plan, high five, year */
+
+.plan-row,
+.highfive {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 14px;
+  border-radius: 16px;
+  background: var(--card);
+}
+.plan-icon {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.plan-text,
+.highfive-text { display: flex; flex-direction: column; flex-grow: 1; min-width: 0; }
+.plan-title,
+.highfive-title { font-size: 15px; font-weight: 700; }
+.plan-hint { font-size: 12px; font-weight: 500; }
+.plan-row .btn-sm { flex-shrink: 0; width: auto; background: var(--field); color: var(--field-ink); text-transform: none; }
+
+.plan-times { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 6px 0 14px; }
+.plan-time {
+  min-height: 56px;
+  border: 0;
+  border-radius: 14px;
+  background: #eef2fa;
+  color: #0a1a3f;
+  font: 700 17px var(--font);
+  cursor: pointer;
+}
+.plan-time[aria-pressed='true'] { background: #0a1a3f; color: #ffffff; }
+.plan-time:disabled { opacity: 0.4; cursor: default; }
+dialog.sheet .btn-quiet { background: none; justify-content: center; }
+
+.highfive {
+  padding: 14px 16px;
+  background: #ffffff;
+  color: #0a1a3f;
+  box-shadow: 0 14px 36px -16px rgba(0, 0, 0, 0.5);
+}
+.highfive-icon { flex-shrink: 0; width: 48px; height: 48px; }
+.highfive-text { font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+
+.year-open { align-self: flex-start; width: auto; margin-top: 2px; background: var(--card); text-transform: none; }
+
+.year-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
+.year-nav {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: #eef2fa;
+  color: #0a1a3f;
+  font-size: 22px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.year-nav:disabled { opacity: 0.35; cursor: default; }
+.year-label { font-family: var(--display); font-size: 24px; min-width: 64px; text-align: center; }
+.year-summary { margin-left: auto; font-size: 13px; font-weight: 600; color: #4a5878; }
+.year-grid { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+.year-row {
+  display: grid;
+  grid-template-columns: 38px repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  align-items: center;
+}
+.year-month { font-size: 12px; font-weight: 700; }
+.year-cell {
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  font: 700 11px var(--font);
+  cursor: pointer;
+}
+.year-cell[data-s='ontime'] { background: #0e7a48; color: #ffffff; }
+.year-cell[data-s='late'] { background: #f2c230; color: #2a1f00; }
+.year-cell[data-s='missed'] { background: #c81e12; color: #ffffff; }
+.year-cell[data-s='skipped'] { background: transparent; color: #0a1a3f; border: 2px dashed #0a1a3f; }
+.year-cell[data-s='pending'] { background: #ffffff; color: #0a1a3f; box-shadow: inset 0 0 0 2px #0a1a3f; }
+.year-cell[data-s='none'] { background: #eef2fa; color: #8a96ad; cursor: default; }
+.year-cell[data-s='future'] { background: transparent; color: #8a96ad; box-shadow: inset 0 0 0 1px #d5dceb; cursor: default; }
+.year-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; font-weight: 600; color: #2c3a5a; }
+.year-legend span { display: flex; align-items: center; gap: 6px; }
+.yk { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.yk[data-s='ontime'] { background: #0e7a48; }
+.yk[data-s='late'] { background: #f2c230; }
+.yk[data-s='missed'] { background: #c81e12; }
+.yk[data-s='skipped'] { box-sizing: border-box; border: 2px dashed #0a1a3f; }
+
 @media (prefers-reduced-motion: reduce) {
   body { transition: none; }
   .ring-fill { transition: none; }

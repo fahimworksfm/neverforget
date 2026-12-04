@@ -26,6 +26,12 @@ export interface Week {
   holiday_name: string | null;
   due_shift: number;
   created_at: string;
+  // "I'll do it at…": minutes into the due day, and whether its reminder fired.
+  plan_at?: number | null;
+  plan_fired?: number;
+  // The partner's high five after she confirmed.
+  high_five_at?: string | null;
+  high_five_msg?: string | null;
 }
 
 export interface Stake {
@@ -135,6 +141,10 @@ function blankWeek(weekKey: string): Week {
     holiday_name: null,
     due_shift: 0,
     created_at: new Date().toISOString(),
+    plan_at: null,
+    plan_fired: 0,
+    high_five_at: null,
+    high_five_msg: null,
   };
 }
 

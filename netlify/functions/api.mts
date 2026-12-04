@@ -24,7 +24,17 @@ import {
   clearHistory,
 } from '../lib/store.mjs';
 import { publicKey, pushConfigured, sendTo } from '../lib/push.mjs';
-import { buildState, confirmWeek, unconfirmWeek, runTick, markWeekHoliday } from '../lib/core.mjs';
+import {
+  buildState,
+  confirmWeek,
+  unconfirmWeek,
+  runTick,
+  markWeekHoliday,
+  setPlan,
+  sendHighFive,
+  yearHistory,
+} from '../lib/core.mjs';
+import { parseYear } from '../../lib/history.js';
 import { NUDGE_COOLDOWN_MS, cleanNudgeMessage, WEEK_KEY } from '../../lib/nudge.js';
 import { weekKeyFor } from '../../lib/week.js';
 import { PREVIEWABLE } from '../../lib/escalation.js';
@@ -121,7 +131,7 @@ export default async (req: Request) => {
   // without this a bare link to /api/confirm would silently close her week.
   // The Express target gets this free from app.post(); this is the parity fix.
   const MUTATING =
-    /^(confirm|unconfirm|subscribe|unsubscribe|nudge|test-push|tick|preview|reset|stakes\/[\d-]+\/settle|weeks\/[\d-]+\/holiday)$/;
+    /^(confirm|unconfirm|subscribe|unsubscribe|nudge|test-push|tick|preview|reset|plan|highfive|stakes\/[\d-]+\/settle|weeks\/[\d-]+\/holiday)$/;
   if (MUTATING.test(route) && req.method !== 'POST') {
     return json({ error: 'method_not_allowed' }, 405);
   }
@@ -200,6 +210,27 @@ export default async (req: Request) => {
         url: settings.timesheet_url || '/',
       });
       return json({ ok: true, delivered });
+    }
+
+    case 'plan': {
+      if (!ownerOnly()) return json({ error: 'forbidden' }, 403);
+      const raw = (body as any).at;
+      const result = await setPlan(raw === null || raw === undefined ? null : Number(raw));
+      if ('error' in result) return json(result, 409);
+      return json({ ok: true, ...(await buildState(role)) });
+    }
+
+    case 'highfive': {
+      if (role !== 'partner') return json({ error: 'forbidden' }, 403);
+      const result = await sendHighFive((body as any).message);
+      if ('error' in result) return json(result, 409);
+      return json({ ...result, ...(await buildState(role)) });
+    }
+
+    case 'history': {
+      const year = parseYear(new URL(req.url).searchParams.get('year'));
+      if (!year) return json({ error: 'bad_year' }, 400);
+      return json(await yearHistory(year));
     }
 
     case 'test-push': {

@@ -18,9 +18,12 @@ import {
 import {
   decide,
   pressureLevel,
+  planError,
   PREVIEWABLE,
   SIEGE_BEGINS_AT,
 } from '../../lib/escalation.js';
+import { historyItem } from '../../lib/history.js';
+import { badgeFor, cleanMessage, DEFAULT_HIGH_FIVE } from '../../lib/nudge.js';
 import {
   getSettings,
   config,
@@ -78,6 +81,9 @@ export async function buildState(role: string) {
       minutesIntoDueDay: minutes,
       dueDate: dueDateFor(weekKey, holiday.shiftDays).iso,
       siegeBeginsAt: SIEGE_BEGINS_AT,
+      planAt: week.plan_at ?? null,
+      planFired: Boolean(week.plan_fired),
+      highFive: week.high_five_at ? { message: week.high_five_msg, at: week.high_five_at } : null,
     },
     holiday: {
       name: holiday.name,
@@ -91,20 +97,7 @@ export async function buildState(role: string) {
     pressure: pressureLevel(week, { minutes, hoursLeft, soften: holiday.soften }),
     streak: currentStreak(weeks),
     best: bestStreak(weeks),
-    history: weeks.slice(-12).map((w) => ({
-      key: w.week_key,
-      label: formatWeekLabel(w.week_key, tz),
-      status: w.status,
-      onTime: w.on_time === 1,
-      nudgeCount: w.nudge_count,
-      holiday: (w as any).holiday_name || null,
-      confirmedAt: w.confirmed_at,
-      missedAt: w.missed_at,
-      streakLost: w.streak_lost,
-      stake: stakeFor.has(w.week_key)
-        ? { amount: stakeFor.get(w.week_key)!.amount, status: stakeFor.get(w.week_key)!.status }
-        : null,
-    })),
+    history: weeks.slice(-12).map((w) => historyItem(w, tz, stakeFor.get(w.week_key) ?? null)),
     stakes: {
       enabled: settings.stakes_enabled === '1',
       amount: Number(settings.stakes_amount),
@@ -164,6 +157,7 @@ export async function confirmWeek() {
       : `${label} timesheet done, after the deadline.`,
     urgency: 'normal',
     url: '/partner',
+    kind: 'confirmed',
   });
 
   return { alreadyConfirmed: false, onTime };
@@ -185,6 +179,62 @@ export async function unconfirmWeek() {
   const overdue = hoursUntilDeadline(weekKey, tz, now, holiday.shiftDays) <= 0;
   const status: Week['status'] = !overdue ? 'pending' : holiday.soften ? 'skipped' : 'missed';
   await updateWeek(weekKey, (w) => ({ ...w, status, confirmed_at: null, on_time: null }));
+}
+
+// "I'll do it at…". `at` is minutes into the due day, or null to clear it.
+// The partner is told, so the plan is a promise rather than a private snooze.
+export async function setPlan(at: number | null) {
+  const settings = await getSettings();
+  const tz = settings.timezone;
+  const now = new Date();
+  const weekKey = weekKeyFor(now, tz, Number(settings.grace_days));
+  const week = await ensureWeek(weekKey);
+  const holiday = resolveHoliday({ weekKey, cache: await getHolidayCache(), handling: settings.holiday_handling });
+  const error = planError(at, {
+    status: week.status,
+    minutes: minutesIntoDueDay(weekKey, tz, now, holiday.shiftDays),
+    hoursLeft: hoursUntilDeadline(weekKey, tz, now, holiday.shiftDays),
+  });
+  if (error) return { error };
+  await updateWeek(weekKey, (w) => ({ ...w, plan_at: at, plan_fired: 0 }), (w) => w.status === 'pending');
+  if (at !== null) {
+    await sendTo('partner', {
+      tag: `plan-${weekKey}`,
+      title: `${settings.owner_name} plans to do it at ${formatClock(at)}`,
+      body: 'Reminders are quiet until then.',
+      urgency: 'normal',
+      url: '/partner',
+    });
+  }
+  return { ok: true as const };
+}
+
+// The partner's well done, once per confirmed week.
+export async function sendHighFive(raw: unknown) {
+  const settings = await getSettings();
+  const weekKey = weekKeyFor(new Date(), settings.timezone, Number(settings.grace_days));
+  const week = await getWeek(weekKey);
+  if (week?.status !== 'confirmed') return { error: 'not_confirmed' as const };
+  if (week.high_five_at) return { error: 'already_sent' as const };
+  const message = cleanMessage(raw, DEFAULT_HIGH_FIVE);
+  const at = new Date().toISOString();
+  await updateWeek(weekKey, (w) => ({ ...w, high_five_at: at, high_five_msg: message }), (w) => !w.high_five_at);
+  const delivered = await sendTo('owner', {
+    tag: `highfive-${weekKey}`,
+    title: `${settings.partner_name} sent a high five`,
+    body: message,
+    urgency: 'normal',
+    url: '/',
+  });
+  return { ok: true as const, delivered };
+}
+
+// Every recorded week of one year, for the calendar.
+export async function yearHistory(year: number) {
+  const settings = await getSettings();
+  const stakeFor = new Map((await getStakes()).map((s) => [s.week_key, s]));
+  const weeks = (await allWeeks()).filter((w) => w.week_key.startsWith(`${year}-`));
+  return { year, weeks: weeks.map((w) => historyItem(w, settings.timezone, stakeFor.get(w.week_key) ?? null)) };
 }
 
 // A past week she missed that was really a day off. Turns the miss into a
@@ -216,7 +266,14 @@ function minutesSince(iso: string | null, now: Date): number {
   return (now.getTime() - new Date(iso).getTime()) / 60_000;
 }
 
-async function fire(weekKey: string, stage: any, url: string, now: Date, isFixedRung: boolean) {
+async function fire(
+  weekKey: string,
+  stage: any,
+  url: string,
+  now: Date,
+  isFixedRung: boolean,
+  badge?: number | 'dot'
+) {
   const delivered = await sendTo('owner', {
     tag: `timesheet-${weekKey}`,
     renotify: true,
@@ -227,6 +284,7 @@ async function fire(weekKey: string, stage: any, url: string, now: Date, isFixed
     stage: stage.id,
     weekKey,
     url,
+    badge,
   });
 
   // Guard on status: if she confirmed while the push was in flight, do not
@@ -330,6 +388,7 @@ export async function runTick(now = new Date()) {
     config: cfg,
   });
   const url = settings.timesheet_url || '/';
+  const badge = badgeFor(hoursLeft);
 
   switch (outcome.action) {
     case 'skip': {
@@ -381,7 +440,7 @@ export async function runTick(now = new Date()) {
     case 'announce_missed': {
       const fresh = await getWeek(weekKey);
       if (fresh?.status === 'confirmed') break;
-      await fire(weekKey, outcome.stage, url, now, false);
+      await fire(weekKey, outcome.stage, url, now, false, badge);
       await sendTo('partner', {
         tag: `miss-${weekKey}`,
         title: `${settings.owner_name} missed the ${formatWeekLabel(weekKey, cfg.timezone)} timesheet`,
@@ -396,12 +455,23 @@ export async function runTick(now = new Date()) {
     }
 
     case 'stage':
-      await fire(weekKey, outcome.stage, url, now, true);
+      await fire(weekKey, outcome.stage, url, now, true, badge);
+      break;
+
+    // Her planned time. Fires once, and marks the latest rung it stood in
+    // for as fired so the silenced afternoon is not replayed straight after.
+    case 'plan':
+      await fire(weekKey, outcome.stage, url, now, false, badge);
+      await updateWeek(
+        weekKey,
+        (w) => ({ ...w, plan_fired: 1, fixed_stage: outcome.rung?.id ?? w.fixed_stage }),
+        (w) => w.status !== 'confirmed'
+      );
       break;
 
     case 'siege':
     case 'overdue':
-      await fire(weekKey, outcome.stage, url, now, false);
+      await fire(weekKey, outcome.stage, url, now, false, badge);
       break;
 
     default:
