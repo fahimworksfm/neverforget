@@ -488,21 +488,28 @@ body {
   --ring-glow: rgba(75, 139, 255, 0.9);
   --card: rgba(255, 255, 255, 0.55);
   --r: 16px;
+  /* Two more colours for the living light (light.js): a tinted pool and a
+     shadow pool. Unused when the CSS glow is showing instead. */
+  --blob: #6f9bff;
+  --shade: #a3bdf2;
 }
-body[data-pressure='2'] { --bg2: #ffcf3d; --light: #fff8d6; --ring: var(--loud); --ring-glow: rgba(255, 170, 0, 0.85); }
-body[data-pressure='3'] { --bg2: #ee7a14; --light: #ffc27e; --ring: var(--loud); --ring-glow: rgba(255, 120, 20, 0.85); }
+body[data-pressure='2'] { --bg2: #ffcf3d; --light: #fff8d6; --ring: var(--loud); --ring-glow: rgba(255, 170, 0, 0.85); --blob: #ffb81a; --shade: #f5c94a; }
+body[data-pressure='3'] { --bg2: #ee7a14; --light: #ffc27e; --ring: var(--loud); --ring-glow: rgba(255, 120, 20, 0.85); --blob: #ff6a10; --shade: #c85a0c; }
 body[data-pressure='4'] {
-  --bg2: #8e140c; --light: #f0503f; --ring: #ffffff;
+  --bg2: #8e140c; --light: #ff5a3c; --ring: #ffffff;
   --ring-glow: rgba(255, 220, 200, 0.95); --card: rgba(0, 0, 0, 0.2);
+  --blob: #ff9a5c; --shade: #3b0402;
 }
 body[data-pressure='5'] {
   --bg2: #070101; --light: #3d0e0a; --ring: var(--loud);
   --ring-glow: rgba(255, 106, 92, 0.85); --card: rgba(255, 255, 255, 0.07);
+  --blob: #5a120c; --shade: #000000;
 }
 body[data-state='done'],
 body[data-state='holiday'] {
   --bg2: #9fe3bf; --light: #f1fff7; --ring: #0e7a48;
   --ring-glow: rgba(14, 122, 72, 0.55); --card: rgba(255, 255, 255, 0.55);
+  --blob: #5fd49a; --shade: #a6e8c6;
 }
 
 body::before {
@@ -520,6 +527,18 @@ body::before {
   from { opacity: 0.85; }
   to { opacity: 1; }
 }
+
+/* The living light (light.js) replaces the CSS glow once it has drawn. If
+   WebGL is missing or the GPU drops it, the class goes and the glow is back. */
+.living-light {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.has-light body::before { display: none; }
 .shell,
 .login { position: relative; z-index: 1; }
 

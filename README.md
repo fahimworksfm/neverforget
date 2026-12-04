@@ -108,6 +108,14 @@ reduced motion). Buttons, cards and fields are soft and rounded.
   characters), with a preview of exactly what lands on her phone and the time
   the next one is allowed.
 
+Behind everything, `public/light.js` draws soft pools of light with one small
+WebGL shader: pale and slow while there is time, hotter and faster with a slow
+heartbeat in the siege, mint once the week is done. Its colours come from the
+same pressure colours as the rest of the page (`--blob` and `--shade` are its
+own two). It draws at a third of screen resolution, at most 30 frames a second,
+stops while the app is in the background, and holds still with reduced
+motion. Without WebGL the plain CSS glow shows instead.
+
 Preview any colour with `?mood=0` … `?mood=5`, or `?mood=done`.
 
 Confirming plays a short release (`public/release.js`), and only once the
