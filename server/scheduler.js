@@ -19,6 +19,7 @@ import {
   localParts,
 } from '../lib/week.js';
 import { decide } from '../lib/escalation.js';
+import { badgeFor } from '../lib/nudge.js';
 
 function config() {
   return {
@@ -77,7 +78,7 @@ async function notifyPartnerOfMiss(weekKey, streakLost, cfg) {
   );
 }
 
-async function fire(weekKey, stage, now, cfg, { isFixedRung = false } = {}) {
+async function fire(weekKey, stage, now, cfg, { isFixedRung = false, badge } = {}) {
   const url = setting('timesheet_url') || '/';
   const delivered = await sendTo(
     'owner',
@@ -91,6 +92,7 @@ async function fire(weekKey, stage, now, cfg, { isFixedRung = false } = {}) {
       stage: stage.id,
       weekKey,
       url,
+      badge,
     },
     weekKey
   );
@@ -173,6 +175,8 @@ export async function tick(now = new Date()) {
     config: cfg,
   });
 
+  const badge = badgeFor(hoursLeft);
+
   switch (outcome.action) {
     case 'skip':
       // Holiday week ran out of time. Closed without penalty and without a
@@ -195,7 +199,7 @@ export async function tick(now = new Date()) {
       break;
     case 'announce_missed': {
       const streakLost = Number(week.streak_lost ?? 0);
-      await fire(weekKey, outcome.stage, now, cfg);
+      await fire(weekKey, outcome.stage, now, cfg, { badge });
       await notifyPartnerOfMiss(weekKey, streakLost, cfg);
       db.prepare('UPDATE weeks SET missed_announced_at = ? WHERE week_key = ?').run(
         now.toISOString(),
@@ -204,11 +208,19 @@ export async function tick(now = new Date()) {
       break;
     }
     case 'stage':
-      await fire(weekKey, outcome.stage, now, cfg, { isFixedRung: true });
+      await fire(weekKey, outcome.stage, now, cfg, { isFixedRung: true, badge });
+      break;
+    // Her planned time. Fires once, and marks the latest rung it stood in for
+    // as fired so the silenced afternoon is not replayed straight after.
+    case 'plan':
+      await fire(weekKey, outcome.stage, now, cfg, { badge });
+      db.prepare(
+        "UPDATE weeks SET plan_fired = 1, fixed_stage = COALESCE(?, fixed_stage) WHERE week_key = ? AND status != 'confirmed'"
+      ).run(outcome.rung?.id ?? null, weekKey);
       break;
     case 'siege':
     case 'overdue':
-      await fire(weekKey, outcome.stage, now, cfg);
+      await fire(weekKey, outcome.stage, now, cfg, { badge });
       break;
     default:
       break;

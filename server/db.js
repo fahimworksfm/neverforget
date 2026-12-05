@@ -78,6 +78,12 @@ addColumn('weeks', 'streak_lost', 'INTEGER');
 // changes later.
 addColumn('weeks', 'holiday_name', 'TEXT');
 addColumn('weeks', 'due_shift', 'INTEGER NOT NULL DEFAULT 0');
+// "I'll do it at…": minutes into the due day, and whether its reminder fired.
+addColumn('weeks', 'plan_at', 'INTEGER');
+addColumn('weeks', 'plan_fired', 'INTEGER NOT NULL DEFAULT 0');
+// The partner's high five after she confirmed.
+addColumn('weeks', 'high_five_at', 'TEXT');
+addColumn('weeks', 'high_five_msg', 'TEXT');
 
 // Shared with the Netlify target; only the timezone may be seeded from env.
 const DEFAULTS = {

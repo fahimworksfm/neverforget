@@ -70,6 +70,26 @@
     <p class="hero-sub" id="heroSub">—</p>
   </section>
 
+  <div id="planRow" class="plan-row hide">
+    <svg class="plan-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+    <span class="plan-text">
+      <span class="plan-title" id="planTitle">Not now?</span>
+      <span class="plan-hint" id="planHint">Pick a time and the reminders wait for it.</span>
+    </span>
+    <button id="planBtn" class="btn btn-sm" type="button">I’ll do it at…</button>
+  </div>
+
+  <div id="highFive" class="highfive hide" role="status">
+    <svg class="highfive-icon" viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="30" fill="#ffe27a"></circle>
+      <path d="M22 44 L22 26 Q22 22 25 22 Q28 22 28 26 L28 34 M28 30 L28 18 Q28 14 31 14 Q34 14 34 18 L34 32 M34 20 Q34 16 37 16 Q40 16 40 20 L40 33 M40 24 Q40 21 43 21 Q46 21 46 24 L46 40 Q46 50 36 51 L30 51 Q24 51 22 44 Z" fill="#fff" stroke="#2a1f00" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"></path>
+    </svg>
+    <span class="highfive-text">
+      <span class="highfive-title" id="highFiveTitle">A high five</span>
+      <span id="highFiveMsg"></span>
+    </span>
+  </div>
+
   <div class="actions steps" id="steps">
     <a id="openSheet" class="step step-link hide" href="#" target="_blank" rel="noopener">
       <span class="step-n" aria-hidden="true">1</span>
@@ -99,6 +119,7 @@
     <h2 class="panel-title">Last 12 weeks</h2>
     <div class="history" id="weeks"></div>
     <div class="legend">Tap a week to see what happened. A green tick is a week submitted on time.</div>
+    <button id="yearBtn" class="btn btn-sm year-open" type="button">See the whole year</button>
   </section>
 
   <section class="panel hide" id="stakesCard">

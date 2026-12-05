@@ -89,7 +89,11 @@ function render() {
           ? `${h}h`
           : `${Math.max(1, Math.ceil(week.hoursLeft * 60))} min`;
     big.textContent = 'Not yet.';
-    $('heroSub').textContent = `${owner} has not submitted ${week.label} yet. ${left} left.`;
+    const plan =
+      week.planAt != null && !week.planFired && week.minutesIntoDueDay < week.planAt
+        ? ` ${owner} plans to do it at ${ui.clock(week.planAt)}.`
+        : '';
+    $('heroSub').textContent = `${owner} has not submitted ${week.label} yet. ${left} left.${plan}`;
   }
   big.classList.toggle('is-long', big.textContent.length > 5);
   drawRing(remainingFraction(week));
@@ -102,6 +106,7 @@ function render() {
 
   $('nudgeBox').classList.toggle('hide', mode === 'done' || mode === 'holiday');
   renderNudge();
+  renderHighFive(mode === 'done');
   $('streak').textContent = streak;
   $('best').textContent = best;
   $('nudges').textContent = week.nudgeCount;
@@ -286,6 +291,45 @@ $('nudgeBtn').onclick = async () => {
     await refresh().catch(() => {});
   }
 };
+
+// ------------------------------------------------------------- high five
+//
+// Once she has confirmed, the partner can say well done: once per week,
+// shown on her Done screen and sent as one gentle notification.
+
+function renderHighFive(done) {
+  const box = $('highFiveBox');
+  box.classList.toggle('hide', !done);
+  if (!done) return;
+  const sent = state.week.highFive;
+  $('highFiveText').closest('.field').classList.toggle('hide', Boolean(sent));
+  $('highFiveBtn').classList.toggle('hide', Boolean(sent));
+  $('highFiveWhen').textContent = sent
+    ? `Sent: “${sent.message}”`
+    : `One per week. It shows on ${state.names.owner}'s Done screen.`;
+}
+
+$('highFiveBtn').onclick = async () => {
+  $('highFiveBtn').disabled = true;
+  try {
+    state = await api('/api/highfive', {
+      method: 'POST',
+      body: JSON.stringify({ message: $('highFiveText').value }),
+    });
+    render();
+    ui.toast('High five sent.', { kind: 'ok' });
+  } catch (err) {
+    ui.toast(err.error === 'already_sent' ? 'Already sent this week.' : 'Could not send.', { kind: 'bad' });
+  } finally {
+    $('highFiveBtn').disabled = false;
+  }
+};
+
+$('yearBtn').onclick = () =>
+  ui.yearSheet({
+    load: (year) => api(`/api/history?year=${year}`),
+    onOpen: (w) => ui.weekSheet(w),
+  });
 
 // Re-check the cooldown each minute so the button frees itself on time.
 setInterval(renderNudge, 30_000);

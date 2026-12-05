@@ -43,7 +43,16 @@ import { startScheduler, tick } from './scheduler.js';
 import { COOKIE, issue, verify, roleForCode, requireRole, cookieOptions, codesConfigured } from './auth.js';
 import { validateSettingsPatch } from '../lib/settings.js';
 import { resolveHoliday, nextHolidayFriday } from '../lib/holidays.js';
-import { NUDGE_COOLDOWN_MS, cleanNudgeMessage, nudgeAvailableAt, WEEK_KEY } from '../lib/nudge.js';
+import {
+  NUDGE_COOLDOWN_MS,
+  cleanNudgeMessage,
+  cleanMessage,
+  DEFAULT_HIGH_FIVE,
+  nudgeAvailableAt,
+  WEEK_KEY,
+} from '../lib/nudge.js';
+import { historyItem, parseYear } from '../lib/history.js';
+import { planError } from '../lib/escalation.js';
 import { createThrottle } from '../lib/throttle.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -115,6 +124,9 @@ function buildState() {
       minutesIntoDueDay: minutes,
       dueDate: dueDateFor(weekKey, holiday.shiftDays).iso,
       siegeBeginsAt: SIEGE_BEGINS_AT,
+      planAt: week.plan_at ?? null,
+      planFired: Boolean(week.plan_fired),
+      highFive: week.high_five_at ? { message: week.high_five_msg, at: week.high_five_at } : null,
     },
     holiday: {
       name: holiday.name,
@@ -128,20 +140,7 @@ function buildState() {
     pressure,
     streak: currentStreak(),
     best: bestStreak(),
-    history: recentWeeks(12).map((w) => ({
-      key: w.week_key,
-      label: formatWeekLabel(w.week_key, timezone),
-      status: w.status,
-      onTime: w.on_time === 1,
-      nudgeCount: w.nudge_count,
-      holiday: w.holiday_name || null,
-      confirmedAt: w.confirmed_at,
-      missedAt: w.missed_at,
-      streakLost: w.streak_lost,
-      stake: stakeFor.has(w.week_key)
-        ? { amount: stakeFor.get(w.week_key).amount, status: stakeFor.get(w.week_key).status }
-        : null,
-    })),
+    history: recentWeeks(12).map((w) => historyItem(w, timezone, stakeFor.get(w.week_key) ?? null)),
     stakes: {
       enabled: settingBool('stakes_enabled'),
       amount: Number(setting('stakes_amount')),
@@ -272,6 +271,7 @@ app.post('/api/confirm', requireRole('owner'), async (req, res) => {
         : `${label} timesheet done, after the deadline.`,
       urgency: 'normal',
       url: '/partner',
+      kind: 'confirmed',
     },
     weekKey
   );
@@ -318,6 +318,79 @@ app.post('/api/stakes/:week/settle', requireRole('owner', 'partner'), (req, res)
   );
   logEvent(req.params.week, `stakes_${status}`);
   res.json({ ok: true, ...buildState() });
+});
+
+// "I'll do it at…". `at` is minutes into the due day, or null to clear it.
+// The partner is told, so the plan is a promise rather than a private snooze.
+app.post('/api/plan', requireRole('owner'), async (req, res) => {
+  const raw = req.body?.at;
+  const at = raw === null || raw === undefined ? null : Number(raw);
+  const timezone = setting('timezone');
+  const now = new Date();
+  const weekKey = weekKeyFor(now, timezone, Number(setting('grace_days')));
+  ensureWeek(weekKey);
+  const week = getWeek(weekKey);
+  const holiday = currentHoliday(weekKey);
+  const error = planError(at, {
+    status: week.status,
+    minutes: minutesIntoDueDay(weekKey, timezone, now, holiday.shiftDays),
+    hoursLeft: hoursUntilDeadline(weekKey, timezone, now, holiday.shiftDays),
+  });
+  if (error) return res.status(409).json({ error });
+  db.prepare("UPDATE weeks SET plan_at = ?, plan_fired = 0 WHERE week_key = ? AND status = 'pending'").run(at, weekKey);
+  logEvent(weekKey, 'plan', at === null ? 'cleared' : formatClock(at));
+  if (at !== null) {
+    await sendTo(
+      'partner',
+      {
+        tag: `plan-${weekKey}`,
+        title: `${setting('owner_name')} plans to do it at ${formatClock(at)}`,
+        body: 'Reminders are quiet until then.',
+        urgency: 'normal',
+        url: '/partner',
+      },
+      weekKey
+    );
+  }
+  res.json({ ok: true, ...buildState() });
+});
+
+// The partner's well done, once per confirmed week.
+app.post('/api/highfive', requireRole('partner'), async (req, res) => {
+  const timezone = setting('timezone');
+  const weekKey = weekKeyFor(new Date(), timezone, Number(setting('grace_days')));
+  const week = getWeek(weekKey);
+  if (week?.status !== 'confirmed') return res.status(409).json({ error: 'not_confirmed' });
+  if (week.high_five_at) return res.status(409).json({ error: 'already_sent' });
+  const message = cleanMessage(req.body?.message, DEFAULT_HIGH_FIVE);
+  db.prepare(
+    'UPDATE weeks SET high_five_at = ?, high_five_msg = ? WHERE week_key = ? AND high_five_at IS NULL'
+  ).run(new Date().toISOString(), message, weekKey);
+  const delivered = await sendTo(
+    'owner',
+    {
+      tag: `highfive-${weekKey}`,
+      title: `${setting('partner_name')} sent a high five`,
+      body: message,
+      urgency: 'normal',
+      url: '/',
+    },
+    weekKey
+  );
+  logEvent(weekKey, 'high_five', `-> ${delivered} device(s)`);
+  res.json({ ok: true, delivered, ...buildState() });
+});
+
+// Every recorded week of one year, for the calendar.
+app.get('/api/history', requireRole('owner', 'partner'), (req, res) => {
+  const year = parseYear(req.query.year);
+  if (!year) return res.status(400).json({ error: 'bad_year' });
+  const timezone = setting('timezone');
+  const stakeFor = new Map(stakesLedger().map((s) => [s.week_key, s]));
+  const weeks = db
+    .prepare('SELECT * FROM weeks WHERE week_key LIKE ? ORDER BY week_key')
+    .all(`${year}-%`);
+  res.json({ year, weeks: weeks.map((w) => historyItem(w, timezone, stakeFor.get(w.week_key) ?? null)) });
 });
 
 // A past week she missed that was really a day off. Turns the miss into a

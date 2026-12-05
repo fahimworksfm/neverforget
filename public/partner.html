@@ -56,6 +56,16 @@
     <p class="hero-sub" id="heroSub">—</p>
   </section>
 
+  <section class="panel nudge hide" id="highFiveBox">
+    <h2 class="panel-title">Say well done</h2>
+    <div class="field">
+      <label for="highFiveText" class="visually-hidden">Your message</label>
+      <textarea id="highFiveText" rows="2" maxlength="140" placeholder="Nice one. The weekend is clean."></textarea>
+    </div>
+    <button id="highFiveBtn" class="btn btn-primary" type="button">Send a high five</button>
+    <p class="hint nudge-when" id="highFiveWhen">One per week. It shows on her Done screen.</p>
+  </section>
+
   <section class="panel nudge" id="nudgeBox">
     <h2 class="panel-title">Your nudge</h2>
     <div class="chips" role="group" aria-label="Kind of nudge">
@@ -89,6 +99,7 @@
     <h2 class="panel-title">Last 12 weeks</h2>
     <div class="history" id="weeks"></div>
     <div class="legend">Tap a week to see what happened. A green tick is a week submitted on time.</div>
+    <button id="yearBtn" class="btn btn-sm year-open" type="button">See the whole year</button>
   </section>
 
   <section class="panel hide" id="stakesCard">
